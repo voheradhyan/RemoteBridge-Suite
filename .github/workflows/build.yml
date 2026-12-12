@@ -99,6 +99,19 @@ jobs:
           path: ui-screenshots
           if-no-files-found: warn
 
+      # The installer scripts run on servers under Windows PowerShell 5.1, not PowerShell 7, so they
+      # are parsed by 5.1 itself here. A syntax error in the repair tool would cost a trip to the server.
+      - name: Parse every installer script with Windows PowerShell 5.1
+        shell: powershell
+        run: >
+          $bad = 0;
+          Get-ChildItem installer\*.ps1 | ForEach-Object {
+          $errors = $null;
+          [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors);
+          foreach ($e in $errors) { $bad++; Write-Host "$($_.Name) line $($e.Extent.StartLineNumber) - $($e.Message)" } };
+          Write-Host "PowerShell $($PSVersionTable.PSVersion) found $bad parse error(s)";
+          exit $bad
+
       - name: Build the TWAIN constant checker
         # No --no-restore here, unlike every other managed step. ConstantCheck is deliberately
         # not a member of RemoteBridge.sln — it is a build gate, not a component, and nothing
@@ -201,3 +214,21 @@ jobs:
       - name: Check build\dist holds exactly the two suite executables and the client carries all four plugins
         shell: pwsh
         run: .\installer\Check-Dist.ps1
+
+      # The server printing repair kit: one folder holding the freshly built RemoteBridge-Server.exe
+      # and the repair tool that runs it. Downloaded from the run's Artifacts, copied to the server
+      # as it is, and started with REPAIR-PRINTING.bat. One command per step (see the note at the top).
+      - name: Make the repair kit folder
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path build\PrintBridge-Server-Repair
+
+      - name: Put RemoteBridge-Server.exe and the repair tool in it
+        shell: pwsh
+        run: Copy-Item -Path build\dist\RemoteBridge-Server.exe, installer\REPAIR-PRINTING.bat, installer\Repair-Printing.ps1 -Destination build\PrintBridge-Server-Repair -ErrorAction Stop
+
+      - name: Upload the repair kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrintBridge-Server-Repair
+          path: build/PrintBridge-Server-Repair
+          if-no-files-found: error

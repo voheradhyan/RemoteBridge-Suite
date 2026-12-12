@@ -22,10 +22,16 @@ public sealed class SessionQueue
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly CancellationToken _ct;
     private readonly IUserNotifier? _notifier;
+    private readonly Action<uint>? _ensureAgent;
     private readonly object _gate = new();
     private Task _tail = Task.CompletedTask;
 
     /// <param name="delay">Waits between route checks. Injected so the 60 s rule is testable instantly.</param>
+    /// <param name="ensureAgent">
+    /// Starts the print agent in a session if it is not running (a no-op if it is). Called once per job,
+    /// the first time the owner's session answers "not connected": the service otherwise starts agents
+    /// only on session events, so one that had exited stayed gone until the user reconnected.
+    /// </param>
     public SessionQueue(
         ISessionDirectory directory,
         IJobDelivery delivery,
@@ -38,6 +44,7 @@ public sealed class SessionQueue
         Action<uint>? ensureAgent = null)
     {
         _notifier = notifier;
+        _ensureAgent = ensureAgent;
         _directory = directory;
         _delivery = delivery;
         _spooler = spooler;
@@ -110,6 +117,7 @@ public sealed class SessionQueue
     private async Task<(uint Session, PrintResultMessage Result)?> DeliverWithinBudgetAsync(CapturedJob job)
     {
         TimeSpan waited = TimeSpan.Zero;
+        bool agentAsked = false;
         while (true)
         {
             uint? session = JobRouter.Route(job, _directory);
@@ -118,6 +126,18 @@ public sealed class SessionQueue
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 DeliveryOutcome outcome = await _delivery.DeliverAsync(job, session.Value, _ct).ConfigureAwait(false);
                 if (!outcome.NotConnected) return (session.Value, outcome.Result!);
+
+                // Route only ever names a session of the job's owner, so the agent started here runs
+                // as that owner (the launcher takes the session's own user token).
+                if (!agentAsked && _ensureAgent is not null)
+                {
+                    agentAsked = true;
+                    try { _ensureAgent(session.Value); }
+                    catch (Exception ex)
+                    {
+                        PrintLog.Logger.Warning(ex, "Could not start a print agent for session {Session}", session.Value);
+                    }
+                }
 
                 // The attempt itself (a pipe connect waits a few seconds) counts against the budget too.
                 waited += clock.Elapsed;

@@ -67,6 +67,13 @@ each logon.
 
 Run **`PB-CHECK-SERVER.bat`** afterwards. It changes nothing and says plainly what is wrong.
 
+If printing did not install (the setup's last line reads `PRINTING IS NOT INSTALLED`), double-click
+**`REPAIR-PRINTING.bat`** from the same folder. It fixes the usual causes, reinstalls printing only,
+checks the result and leaves a report zip on the Desktop. See `TROUBLESHOOTING.md`.
+
+A reinstall over an existing PrintBridge keeps the running service until the XPS feature, the port
+and the printer are in place, so a failure in those steps no longer leaves the server without one.
+
 ## 2. Install the PC component
 
 On each PC, run **`RemoteBridge-Client.exe`** (not elevated). It installs the whole suite; there is

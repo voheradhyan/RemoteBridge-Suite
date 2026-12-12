@@ -22,6 +22,29 @@ job ids are.
 **`PB-COLLECT-LOGS.bat`** bundles all of these on one machine into a zip on the Desktop. Run it on
 both the server and the PC when asking for help.
 
+## Scanning works but printing does not: run the repair
+
+If the server has no `PrintBridge` service (`Get-Service PrintBridge` on the **server** says it
+cannot find it), or the printer is missing, copy the **PrintBridge-Server-Repair** folder to the
+server and double-click **`REPAIR-PRINTING.bat`**. It:
+
+- stops, changing nothing, if it is run on a PC instead of the server;
+- records the state of printing and scanning first;
+- starts a stopped Print Spooler, turns on XPS Services and adds the XPS driver if needed, and waits
+  out a service left "marked for deletion" (it asks before turning on a spooler that was Disabled);
+- runs `RemoteBridge-Server.exe --install --print` from its own folder (printing only, ScanBridge is
+  not touched) and retries once after fixing a known cause;
+- checks the service, printer, port, spool pipe and session agents, and that scanning is unchanged;
+- never restarts the server (it says when Windows needs one);
+- ends with **PASS** or **FAIL** and the next step, and leaves `PrintBridge-Repair-<time>.zip` on the
+  Desktop with the installer output, before/after state, logs and PrintBridge event-log entries.
+
+How a server ends up scanning but not printing: before this version, a reinstall deleted the
+running PrintBridge service *first* and created the new one only after the XPS, port and printer
+steps. A failure in any of those left no PrintBridge service while scanning, installed in the same
+run, kept working. The installer now replaces the old service only after those steps succeed, and a
+failed print install ends with `PRINTING IS NOT INSTALLED` as its last line.
+
 ## First: split the problem in half
 
 Double-click **`PB-SELF-TEST.bat`** on the PC. It prints a test page through the local tray app to
@@ -97,7 +120,8 @@ files in `%ProgramData%\PrintBridge\spool` are swept whenever the service starts
 - Did you connect with `mstsc.exe`? Other clients do not load the add-in.
 - Is this the session signed in as the user that printed? Jobs go only to the user who printed
   them. If the user has several sessions, the most recently active one is used.
-- Server log `sessionagent-*.log`: does the agent for your session show the channel opening?
+- The session agent's log, `printsessionagent-*.log` in that user's `%LocalAppData%\PrintBridge\logs\`
+  on the server: does it show the channel opening?
 
 ## Ambiguous capture
 

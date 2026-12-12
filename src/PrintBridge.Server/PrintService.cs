@@ -80,7 +80,8 @@ public sealed class PrintService : ServiceBase
         // The pipe server must be the agent this launcher started for the session (and run as the owner).
         var delivery = new AgentJobDelivery(directory, new PipeServerVerifier(_launcher.AgentPid));
         var dispatcher = new JobDispatcher(
-            () => new SessionQueue(directory, delivery, spooler, buffer, events, ct: _cts.Token, notifier: notifier), buffer);
+            () => new SessionQueue(directory, delivery, spooler, buffer, events, ct: _cts.Token, notifier: notifier,
+                                   ensureAgent: session => _launcher?.Start(session)), buffer); // null once stopping
         var capture = new SpoolCapture(buffer, events, spooler);
 
         PrintLog.Logger.Information("PrintBridge service started.");
