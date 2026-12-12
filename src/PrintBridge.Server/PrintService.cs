@@ -81,7 +81,7 @@ public sealed class PrintService : ServiceBase
         var delivery = new AgentJobDelivery(directory, new PipeServerVerifier(_launcher.AgentPid));
         var dispatcher = new JobDispatcher(
             () => new SessionQueue(directory, delivery, spooler, buffer, events, ct: _cts.Token, notifier: notifier,
-                                   ensureAgent: session => _launcher?.Start(session)), buffer); // null once stopping
+                                   ensureAgent: EnsureAgent), buffer);
         var capture = new SpoolCapture(buffer, events, spooler);
 
         PrintLog.Logger.Information("PrintBridge service started.");
@@ -138,6 +138,15 @@ public sealed class PrintService : ServiceBase
             default:
                 break;
         }
+    }
+
+    /// <summary>
+    /// Starts the agent for a session whose job found none, by the same rule as a session event: remote
+    /// sessions only (a console session has no channel to open). A no-op while the agent runs, and after stop.
+    /// </summary>
+    private void EnsureAgent(uint sessionId)
+    {
+        if (RdpSessionInfo.IsRemoteSession(sessionId)) _launcher?.Start(sessionId);
     }
 
     /// <summary>The default printer is applied at logon only: not on reconnect or unlock, which would override the user's own choice.</summary>

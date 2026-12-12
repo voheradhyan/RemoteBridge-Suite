@@ -232,3 +232,42 @@ jobs:
           name: PrintBridge-Server-Repair
           path: build/PrintBridge-Server-Repair
           if-no-files-found: error
+
+  # ------------------------------------------------------------------------------------------
+  # The repair kit, run for real. A hosted runner is a throw-away Windows Server VM with
+  # administrator rights, so REPAIR-PRINTING's script runs here exactly as on a customer server
+  # (without the questions). It has no Remote Desktop session, no PC and no printer, so this
+  # proves the install, the repair and the capture refusal, not a page coming out of a printer.
+  repair-on-server:
+    name: Run the printing repair on a Windows Server VM
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the repair kit built above
+        uses: actions/download-artifact@v4
+        with:
+          name: PrintBridge-Server-Repair
+          path: kit
+
+      - name: "Clean server: the repair must PASS"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario fresh -Kit kit -Out repair-results
+
+      - name: "Field state (service deleted, spooler stopped): the repair must bring it back"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario broken -Kit kit -Out repair-results
+
+      - name: "Print a page with nobody connected: the service must refuse it, not deliver it"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario print -Kit kit -Out repair-results
+
+      - name: Upload the repair reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-on-server-results
+          path: repair-results
+          if-no-files-found: warn
+
