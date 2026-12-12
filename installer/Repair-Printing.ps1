@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-    Repairs the printing part of RemoteBridge on a Windows Server, in one run, and writes a report.
+    Repairs the printing part of RemoteBridge on the server (the machine people connect to), in one run, and writes a report.
 
 .DESCRIPTION
-    Started by REPAIR-PRINTING.bat. Windows PowerShell 5.1, run as an administrator on the server.
+    Started by REPAIR-PRINTING.bat. Windows PowerShell 5.1, run as an administrator on the server. The server
+    may be Windows Server or Windows 10/11 accepting Remote Desktop connections (for example with RDP Wrapper).
 
-      1. Stops at once, changing nothing, if this is not a Windows Server (for example the PC).
+      1. Stops at once, changing nothing, if this looks like the PC people connect FROM rather than the server.
       2. Records the state of printing AND scanning before changing anything.
       3. Fixes known, safe causes first: a stopped Print Spooler, the XPS Services feature turned off,
          the XPS driver missing, a PrintBridge service left "marked for deletion".
@@ -161,6 +162,43 @@ function Format-State($s) {
 function Test-RestartPending {
     (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
     (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired')
+}
+
+# ------------------------------------------------------------------ which machine is this?
+
+function Get-MachineRole($os) {
+    # "The server" is the machine people connect TO by Remote Desktop. That is often Windows Server,
+    # but it can as well be Windows 10/11 Pro with RDP Wrapper or similar; the edition decides nothing.
+    # What separates it from the PC (the machine people connect FROM) is how Remote Desktop is used.
+    $inRdp = $false
+    try {
+        foreach ($line in (& query.exe session 2>$null)) {
+            if ($line -match '^>\s*rdp-tcp#') { $inRdp = $true }
+        }
+    } catch { }
+    if (-not $inRdp -and $env:SESSIONNAME -like 'RDP-Tcp*') { $inRdp = $true }
+
+    $deny     = (Get-ItemProperty 'HKLM:\System\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction SilentlyContinue)
+    $rdpOn    = [bool]($deny -and $deny.fDenyTSConnections -eq 0)
+    $dll      = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\TermService\Parameters' -Name ServiceDll -ErrorAction SilentlyContinue)
+    $wrapper  = [bool]($dll -and ([string]$dll.ServiceDll) -match 'rdpwrap')
+    $others   = @(Get-ActiveRdpSessions).Count
+    # The PC half of RemoteBridge registers its Remote Desktop add-in for the user who installed it.
+    $pcClient = Test-Path 'HKCU:\Software\Microsoft\Terminal Server Client\Default\AddIns\PrintBridge'
+
+    $edition = if ($os.ProductType -eq 1) { 'Windows (not a Server edition)' } else { 'Windows Server' }
+    $facts = "$edition; Remote Desktop " + $(if ($rdpOn) { 'on' } else { 'off' }) +
+             $(if ($wrapper) { '; RDP Wrapper' } else { '' }) +
+             $(if ($inRdp) { '; you are connected to it by Remote Desktop' } else { '; you are at its own screen' }) +
+             $(if ($others -gt 0) { "; $others Remote Desktop session(s)" } else { '' }) +
+             $(if ($pcClient) { '; the RemoteBridge PC app is installed for you here' } else { '' })
+
+    $isServer =
+        ($os.ProductType -ne 1) -or                 # a Server edition
+        $inRdp -or                                  # this run is inside a Remote Desktop session to it
+        ($rdpOn -and -not $pcClient)                # accepts connections, and is not where the PC app lives
+
+    [pscustomobject]@{ IsServer = [bool]$isServer; Why = $facts }
 }
 
 # ------------------------------------------------------------------ safe fixes
@@ -361,11 +399,13 @@ if (-not $isAdmin) {
 
 $os = Get-CimInstance Win32_OperatingSystem
 Say "Windows: $($os.Caption) build $($os.BuildNumber)"
-if ($os.ProductType -eq 1) {
+$role = Get-MachineRole $os
+Say "This machine: $($role.Why)"
+if (-not $role.IsServer) {
     Write-Host ""
-    Say "STOPPED: this is a PC, not the Windows Server." 'Red'
+    Say "STOPPED: this looks like a PC that connects OUT to the server, not the server itself." 'Red'
     Say "Nothing was changed here." 'Red'
-    Say "Copy this folder to the Windows Server that people connect to, and run it there." 'Red'
+    Say "Connect to the server with Remote Desktop, copy this folder onto ITS Desktop, and run it there." 'Red'
     exit 2
 }
 

@@ -28,7 +28,9 @@ If the server has no `PrintBridge` service (`Get-Service PrintBridge` on the **s
 cannot find it), or the printer is missing, copy the **PrintBridge-Server-Repair** folder to the
 server and double-click **`REPAIR-PRINTING.bat`**. It:
 
-- stops, changing nothing, if it is run on a PC instead of the server;
+- stops, changing nothing, if it is run on the PC people connect *from* instead of the server they
+  connect *to*. The server may be Windows Server or Windows 10/11 accepting Remote Desktop (for
+  example with RDP Wrapper); the edition does not decide it;
 - records the state of printing and scanning first;
 - starts a stopped Print Spooler, turns on XPS Services and adds the XPS driver if needed, and waits
   out a service left "marked for deletion" (it asks before turning on a spooler that was Disabled);

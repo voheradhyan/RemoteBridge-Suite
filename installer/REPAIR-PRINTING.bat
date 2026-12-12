@@ -2,7 +2,7 @@
 REM ============================================================================
 REM  RemoteBridge - repair printing on the SERVER.
 REM
-REM  Copy this whole folder onto the Windows Server (not a network drive), then
+REM  Copy this whole folder onto the server people connect to (not a network drive), then
 REM  double-click this file. It asks for administrator rights, reinstalls the
 REM  printing part only, checks it, and leaves a report zip on the Desktop.
 REM
