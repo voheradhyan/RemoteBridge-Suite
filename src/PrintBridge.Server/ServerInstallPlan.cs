@@ -34,6 +34,17 @@ public sealed record AddPrinter(string PrinterName, string DriverName, string Po
     public override string Target => PrinterName;
 }
 
+/// <summary>
+/// Stops the existing PrintBridge service and the session agents it started, and deletes it, so the
+/// new one can be created in its place. Comes after every step that can fail for reasons outside
+/// PrintBridge (the XPS feature, the spooler, the driver): a failure there must leave the working
+/// service where it was, not a server with no PrintBridge service at all.
+/// </summary>
+public sealed record ReplaceOldService(string ServiceName) : InstallStep
+{
+    public override string Target => ServiceName;
+}
+
 /// <summary>Copies this executable to <paramref name="ExecutablePath"/>, registers the service (LocalSystem, automatic) and starts it.</summary>
 public sealed record InstallService(string ServiceName, string ExecutablePath, string InstallDirectory) : InstallStep
 {
@@ -182,6 +193,8 @@ public static class ServerInstallPlan
         if (!o.XpsFeatureEnabled) steps.Add(new EnableXpsFeature(XpsFeatureName));
         steps.Add(new AddSpoolPort(PortName));
         steps.Add(new AddPrinter(PrinterName, DriverName, PortName, Shared: false));
+        // Only now, with everything that can fail for outside reasons done, is the old service removed.
+        steps.Add(new ReplaceOldService(ServiceName));
         steps.Add(new InstallService(ServiceName, ExecutablePath(o.InstallDirectory), o.InstallDirectory));
         steps.Add(new RegisterEventSource(EventSource));
         steps.Add(new EnsureDword(SettingsKey, SetDefaultPrinterValue, o.SetDefaultPrinter ? 1 : 0));

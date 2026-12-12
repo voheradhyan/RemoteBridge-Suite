@@ -34,7 +34,8 @@ public sealed class SessionQueue
         IEventSink events,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
         CancellationToken ct = default,
-        IUserNotifier? notifier = null)
+        IUserNotifier? notifier = null,
+        Action<uint>? ensureAgent = null)
     {
         _notifier = notifier;
         _directory = directory;

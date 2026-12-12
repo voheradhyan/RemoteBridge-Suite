@@ -144,6 +144,47 @@ public sealed class SessionQueueTests : IDisposable
     }
 
     [Fact]
+    public async Task A_missing_agent_is_started_again_once_for_the_owners_session_then_the_job_delivers()
+    {
+        // The service starts agents only on a session event. An agent that has exited (crashed,
+        // or was killed) was never replaced until the user reconnected, so every job in that
+        // session failed "not connected" after 60 s although the PC was connected all along.
+        _sessions.List.Add((1, Sids.Bob, true, Now));
+        _sessions.List.Add((7, Sids.Alice, true, Now));
+        var started = new List<uint>();
+        int attempts = 0;
+        _delivery.OutcomeHandler = (j, _) => ++attempts < 3
+            ? Task.FromResult(DeliveryOutcome.NotConnectedYet)
+            : Task.FromResult<DeliveryOutcome>(new PrintResultMessage(j.SpoolerJobId, PrintStatus.Received, 0, ""));
+        CapturedJob job = BufferedJob(22, Sids.Alice);
+
+        var queue = new SessionQueue(_sessions, _delivery, _spooler, _buffer, _events,
+            (_, _) => Task.CompletedTask, notifier: _notifier, ensureAgent: started.Add);
+        await queue.EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal(new uint[] { 7 }, started.ToArray()); // the owner's session only, and only once
+        Assert.Equal(new uint[] { 22 }, _spooler.Completed);
+    }
+
+    [Fact]
+    public async Task An_agent_start_that_throws_does_not_lose_the_job()
+    {
+        _sessions.List.Add((1, Sids.Alice, true, Now));
+        int attempts = 0;
+        _delivery.OutcomeHandler = (j, _) => ++attempts < 2
+            ? Task.FromResult(DeliveryOutcome.NotConnectedYet)
+            : Task.FromResult<DeliveryOutcome>(new PrintResultMessage(j.SpoolerJobId, PrintStatus.Received, 0, ""));
+        CapturedJob job = BufferedJob(23, Sids.Alice);
+
+        var queue = new SessionQueue(_sessions, _delivery, _spooler, _buffer, _events,
+            (_, _) => Task.CompletedTask, notifier: _notifier,
+            ensureAgent: _ => throw new InvalidOperationException("no token yet"));
+        await queue.EnqueueAsync(job).WaitAsync(Timeout);
+
+        Assert.Equal(new uint[] { 23 }, _spooler.Completed);
+    }
+
+    [Fact]
     public async Task Never_connected_agent_fails_after_60s_with_the_exact_not_connected_text()
     {
         _sessions.List.Add((1, Sids.Alice, true, Now));

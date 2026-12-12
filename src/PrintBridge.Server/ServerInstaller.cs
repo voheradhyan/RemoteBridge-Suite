@@ -68,8 +68,8 @@ public static class ServerInstaller
         {
             Console.WriteLine($"Installing PrintBridge to {target}");
 
-            StopServiceAndAgents();
-
+            // The old service is not touched here: the plan replaces it only after the feature, port
+            // and printer steps have worked, so a failure in those leaves the working service in place.
             var options = new InstallOptions(target, Paths.Root, BufferDirectory, XpsFeatureEnabled: IsXpsFeatureEnabled());
             foreach (InstallStep step in Plan(options))
             {
@@ -90,6 +90,9 @@ public static class ServerInstaller
         {
             Console.Error.WriteLine();
             Console.Error.WriteLine($"Install failed: {ex.Message}");
+            Console.Error.WriteLine(ServiceExists()
+                ? "The PrintBridge service from before is still installed; nothing was taken away."
+                : "There is no PrintBridge service on this server now, so printing will not work until this install succeeds.");
             return 1;
         }
     }
@@ -194,6 +197,10 @@ public static class ServerInstaller
             case AddPrinter p:
                 CreatePrinter(p);
                 Console.WriteLine($"  printer      {p.PrinterName}  ({p.DriverName}, {(p.Shared ? "shared" : "not shared")})");
+                break;
+
+            case ReplaceOldService:
+                StopServiceAndAgents();
                 break;
 
             case InstallService s:
@@ -395,6 +402,18 @@ public static class ServerInstaller
         service.Start();
         service.WaitForStatus(ServiceControllerStatus.Running, TimeSpan.FromSeconds(30));
         Console.WriteLine("  service started");
+    }
+
+    private static bool ServiceExists()
+    {
+        try
+        {
+            return ServiceController.GetServices().Any(s => s.ServiceName == ServerInstallPlan.ServiceName);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
     }
 
     private static void StopServiceAndAgents()
