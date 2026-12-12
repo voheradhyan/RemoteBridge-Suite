@@ -375,7 +375,11 @@ if (-not (Test-Path $setup)) {
     exit 3
 }
 # Files from a download carry a 'came from the internet' mark that can block them from running.
-Get-ChildItem $here -File | Unblock-File -ErrorAction SilentlyContinue
+# Only the kit's own three files: nothing else that happens to be in the folder is vouched for.
+foreach ($f in @('RemoteBridge-Server.exe', 'REPAIR-PRINTING.bat', 'Repair-Printing.ps1')) {
+    $p = Join-Path $here $f
+    if (Test-Path $p) { Unblock-File -Path $p -ErrorAction SilentlyContinue }
+}
 try { Say "RemoteBridge-Server.exe version $((Get-Item $setup).VersionInfo.ProductVersion)" } catch { }
 
 # --- 1. Before --------------------------------------------------------------------------------

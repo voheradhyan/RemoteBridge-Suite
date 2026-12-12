@@ -67,7 +67,7 @@ each logon.
 
 Run **`PB-CHECK-SERVER.bat`** afterwards. It changes nothing and says plainly what is wrong.
 
-If printing did not install (the setup's last line reads `PRINTING IS NOT INSTALLED`), double-click
+If printing did not install (the setup's last line reads `PRINTING DID NOT INSTALL`), double-click
 **`REPAIR-PRINTING.bat`** from the same folder. It fixes the usual causes, reinstalls printing only,
 checks the result and leaves a report zip on the Desktop. See `TROUBLESHOOTING.md`.
 

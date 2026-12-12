@@ -44,10 +44,10 @@ public static class SuiteSetupPlan
         return exe switch
         {
             PrintEngine =>
-                "PRINTING IS NOT INSTALLED on this server. Read the lines above for why. " +
+                "PRINTING DID NOT INSTALL on this server. Read the lines above for why. " +
                 "Run REPAIR-PRINTING.bat from the same folder: it fixes the usual causes and writes a report to the Desktop.",
             ScanEngine =>
-                "SCANNING IS NOT INSTALLED on this server. Read the lines above for why, then run the setup again.",
+                "SCANNING DID NOT INSTALL on this server. Read the lines above for why, then run the setup again.",
             _ => $"{exe} failed. Read the lines above for why.",
         };
     }

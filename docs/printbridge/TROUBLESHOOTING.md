@@ -43,7 +43,7 @@ How a server ends up scanning but not printing: before this version, a reinstall
 running PrintBridge service *first* and created the new one only after the XPS, port and printer
 steps. A failure in any of those left no PrintBridge service while scanning, installed in the same
 run, kept working. The installer now replaces the old service only after those steps succeed, and a
-failed print install ends with `PRINTING IS NOT INSTALLED` as its last line.
+failed print install ends with `PRINTING DID NOT INSTALL` as its last line.
 
 ## First: split the problem in half
 

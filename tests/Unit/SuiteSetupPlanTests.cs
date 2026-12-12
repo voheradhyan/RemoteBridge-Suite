@@ -40,7 +40,7 @@ public sealed class SuiteSetupPlanTests
         string? text = SuiteSetupPlan.FailureNotice(SuiteSetupPlan.PrintEngine, uninstall: false);
 
         Assert.NotNull(text);
-        Assert.Contains("PRINTING IS NOT INSTALLED", text);
+        Assert.Contains("PRINTING DID NOT INSTALL", text);
         Assert.Contains("REPAIR-PRINTING.bat", text);
     }
 
@@ -50,7 +50,7 @@ public sealed class SuiteSetupPlanTests
         string? text = SuiteSetupPlan.FailureNotice(SuiteSetupPlan.ScanEngine, uninstall: false);
 
         Assert.NotNull(text);
-        Assert.Contains("SCANNING IS NOT INSTALLED", text);
+        Assert.Contains("SCANNING DID NOT INSTALL", text);
         Assert.DoesNotContain("PRINTING", text);
     }
 
