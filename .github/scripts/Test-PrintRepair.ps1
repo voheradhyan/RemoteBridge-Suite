@@ -10,13 +10,16 @@
       -Scenario fresh   Nothing installed. The repair must end in PASS.
       -Scenario broken  The state seen in the field: printer left behind, PrintBridge service
                         deleted, Print Spooler stopped. The repair must bring it back to PASS.
+      -Scenario again   Repairs a server that already works. The printer is correct, so it must be
+                        kept, not deleted and re-created (on a real server that failed with
+                        "The specified printer already exists" while sessions held the printer).
       -Scenario print   Prints a page to PrintBridge and records what the service did with it.
                         Nobody is signed in over Remote Desktop, so the job must NOT be delivered
                         anywhere: the service has to refuse it (fail closed). Recorded, and the
                         refusal is asserted.
 #>
 param(
-    [Parameter(Mandatory)] [ValidateSet('fresh', 'broken', 'print')] [string] $Scenario,
+    [Parameter(Mandatory)] [ValidateSet('fresh', 'broken', 'print', 'again')] [string] $Scenario,
     [Parameter(Mandatory)] [string] $Kit,
     [Parameter(Mandatory)] [string] $Out
 )
@@ -66,6 +69,21 @@ switch ($Scenario) {
         Show-State 'after'
         if ($code -ne 0) { Write-Host "::error::Repair of the broken state ended in FAIL (exit $code)"; exit 1 }
         if ((Get-Service PrintBridge).Status -ne 'Running') { Write-Host "::error::Service not running after repair"; exit 1 }
+    }
+
+    'again' {
+        $code = Invoke-Repair
+        $install = Get-ChildItem $Out -Filter 'again-*.zip' | Select-Object -First 1
+        $text = ''
+        if ($install) {
+            $dir = Join-Path $Out 'again-unzipped'
+            Expand-Archive $install.FullName -DestinationPath $dir -Force
+            $text = Get-Content (Join-Path $dir 'install-attempt-1.txt') -Raw
+        }
+        if ($code -ne 0) { Write-Host "::error::Repairing a working server ended in FAIL (exit $code)"; exit 1 }
+        if ($text -notmatch 'already correct; kept') { Write-Host "::error::The correct printer was not kept"; exit 1 }
+        if (Test-Path (Join-Path $dir 'install-attempt-2.txt')) { Write-Host "::error::The first install attempt failed on a working server"; exit 1 }
+        Write-Host "The working printer was kept and the first attempt succeeded."
     }
 
     'print' {

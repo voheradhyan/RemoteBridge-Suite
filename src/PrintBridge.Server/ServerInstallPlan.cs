@@ -45,6 +45,17 @@ public sealed record ReplaceOldService(string ServiceName) : InstallStep
     public override string Target => ServiceName;
 }
 
+/// <summary>What the install does about the PrintBridge printer, given what is already there.</summary>
+public enum PrinterAction
+{
+    Create,
+    Keep,
+    Replace,
+}
+
+/// <summary>The printer of that name as the spooler reports it.</summary>
+public sealed record ExistingPrinter(string DriverName, string PortName, bool Shared);
+
 /// <summary>Copies this executable to <paramref name="ExecutablePath"/>, registers the service (LocalSystem, automatic) and starts it.</summary>
 public sealed record InstallService(string ServiceName, string ExecutablePath, string InstallDirectory) : InstallStep
 {
@@ -178,6 +189,22 @@ public static class ServerInstallPlan
         return string.Equals(leaf, InstallFolderName, StringComparison.OrdinalIgnoreCase)
             ? trimmed
             : trimmed + "\\" + InstallFolderName;
+    }
+
+    /// <summary>
+    /// Keep a printer that is already exactly right; replace only one that differs (a half-matching
+    /// printer is worse than none). Re-creating a correct printer is not harmless: while sessions hold it,
+    /// Remove-Printer leaves it pending deletion and the Add-Printer that follows fails with "already exists".
+    /// </summary>
+    public static PrinterAction PrinterActionFor(AddPrinter wanted, ExistingPrinter? existing)
+    {
+        if (existing is null) return PrinterAction.Create;
+
+        bool same =
+            string.Equals(existing.DriverName, wanted.DriverName, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(existing.PortName, wanted.PortName, StringComparison.OrdinalIgnoreCase) &&
+            existing.Shared == wanted.Shared;
+        return same ? PrinterAction.Keep : PrinterAction.Replace;
     }
 
     public static IReadOnlyList<InstallStep> ForInstall(InstallOptions o)

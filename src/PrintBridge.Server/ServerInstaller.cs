@@ -316,12 +316,33 @@ public static class ServerInstaller
 
     private static void CreatePrinter(AddPrinter p)
     {
-        // Replaced, not reused: a printer left over from an earlier install may name another port or
-        // driver, and a half-matching printer is worse than none. Names are constants, never input.
+        // Names are constants, never input.
+        PrinterAction action = ServerInstallPlan.PrinterActionFor(p, ReadPrinter(p.PrinterName));
+        if (action == PrinterAction.Keep)
+        {
+            Console.WriteLine($"  printer      {p.PrinterName} already correct; kept as it is");
+            return;
+        }
+
+        if (action == PrinterAction.Replace)
+        {
+            RunPowerShellCapture($"Remove-Printer -Name '{p.PrinterName}' -ErrorAction SilentlyContinue");
+
+            // Remove-Printer returns while sessions still hold the printer; it lingers until they let go.
+            DateTime deadline = DateTime.UtcNow.AddSeconds(30);
+            while (ReadPrinter(p.PrinterName) is not null)
+            {
+                if (DateTime.UtcNow > deadline)
+                    throw new InvalidOperationException(
+                        $"The old printer '{p.PrinterName}' is still being deleted because programs in users' sessions " +
+                        "are using it. Ask users to close programs that print, or sign them out, then run this again.");
+                Thread.Sleep(1000);
+            }
+        }
+
         string share = p.Shared ? $" -Shared -ShareName '{ServerInstallPlan.ShareName}'" : "";
         (int exit, string output, string error) = RunPowerShellCapture(
             "$ErrorActionPreference = 'Stop'; " +
-            $"if (Get-Printer -Name '{p.PrinterName}' -ErrorAction SilentlyContinue) {{ Remove-Printer -Name '{p.PrinterName}' }}; " +
             $"Add-Printer -Name '{p.PrinterName}' -DriverName '{p.DriverName}' -PortName '{p.PortName}'{share}");
 
         if (exit != 0)
@@ -332,6 +353,22 @@ public static class ServerInstaller
                 "Check that the Print Spooler service is running and the XPS Services feature is enabled. " +
                 $"Windows said: {detail}");
         }
+    }
+
+    /// <summary>The printer as the spooler reports it, or null if there is none.</summary>
+    private static ExistingPrinter? ReadPrinter(string name)
+    {
+        // Tab-separated so no field can be confused with the separator (printer fields never hold tabs).
+        (int exit, string output, _) = RunPowerShellCapture(
+            $"$p = Get-Printer -Name '{name}' -ErrorAction SilentlyContinue; " +
+            "if ($p) { @($p.DriverName, $p.PortName, $p.Shared) -join [char]9 }");
+        string line = output.Trim();
+        if (exit != 0 || line.Length == 0) return null;
+
+        string[] f = line.Split('\t');
+        return f.Length == 3
+            ? new ExistingPrinter(f[0], f[1], f[2].Equals("True", StringComparison.OrdinalIgnoreCase))
+            : new ExistingPrinter("", "", Shared: false);   // unreadable: never "Keep", so it is replaced
     }
 
     private static void InstallServiceFiles(InstallService s)

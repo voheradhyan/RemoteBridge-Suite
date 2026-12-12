@@ -259,6 +259,10 @@ jobs:
         shell: pwsh
         run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario broken -Kit kit -Out repair-results
 
+      - name: "Repair a server that already works: the printer must be kept, first attempt must succeed"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario again -Kit kit -Out repair-results
+
       - name: "Print a page with nobody connected: the service must refuse it, not deliver it"
         shell: pwsh
         run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario print -Kit kit -Out repair-results

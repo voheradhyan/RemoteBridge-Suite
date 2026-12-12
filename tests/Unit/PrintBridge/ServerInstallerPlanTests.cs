@@ -86,6 +86,41 @@ public sealed class ServerInstallerPlanTests
         Assert.Equal(replace + 1, steps.FindIndex(s => s is InstallService));
     }
 
+    private static readonly AddPrinter Wanted =
+        new("PrintBridge", "Microsoft XPS Document Writer v4", @"\\.\pipe\PrintBridge.Spool", Shared: false);
+
+    [Fact]
+    public void A_printer_that_is_already_right_is_kept_not_recreated()
+    {
+        // Seen on a real server: Remove-Printer returns while sessions still hold the printer, so it
+        // lingers "pending deletion" and the Add-Printer right after fails with "already exists".
+        Assert.Equal(PrinterAction.Keep,
+            ServerInstallPlan.PrinterActionFor(Wanted, new ExistingPrinter("Microsoft XPS Document Writer v4", @"\\.\pipe\PrintBridge.Spool", Shared: false)));
+    }
+
+    [Fact]
+    public void A_missing_printer_is_created()
+    {
+        Assert.Equal(PrinterAction.Create, ServerInstallPlan.PrinterActionFor(Wanted, existing: null));
+    }
+
+    [Theory]
+    [InlineData("Some Other Driver", @"\\.\pipe\PrintBridge.Spool", false)]
+    [InlineData("Microsoft XPS Document Writer v4", "LPT1:", false)]
+    [InlineData("Microsoft XPS Document Writer v4", @"\\.\pipe\PrintBridge.Spool", true)] // shared: ruling R15
+    public void A_half_matching_printer_is_replaced(string driver, string port, bool shared)
+    {
+        Assert.Equal(PrinterAction.Replace,
+            ServerInstallPlan.PrinterActionFor(Wanted, new ExistingPrinter(driver, port, shared)));
+    }
+
+    [Fact]
+    public void Printer_names_compare_without_case_as_Windows_does()
+    {
+        Assert.Equal(PrinterAction.Keep,
+            ServerInstallPlan.PrinterActionFor(Wanted, new ExistingPrinter("microsoft xps document writer v4", @"\\.\PIPE\PrintBridge.Spool", false)));
+    }
+
     [Fact]
     public void Default_printer_setting_can_default_to_off()
     {
