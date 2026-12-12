@@ -35,7 +35,7 @@ function Show-State([string] $label) {
 function Invoke-Repair {
     $desktop = [Environment]::GetFolderPath('Desktop')
     $before = @(Get-ChildItem $desktop -Filter 'PrintBridge-Repair-*.zip' -ErrorAction SilentlyContinue)
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Kit 'Repair-Printing.ps1') -NoQuestions
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Kit 'Repair-Printing.ps1') -NoQuestions | Out-Host
     $code = $LASTEXITCODE
     Get-ChildItem $desktop -Filter 'PrintBridge-Repair-*.zip' -ErrorAction SilentlyContinue |
         Where-Object { $before.FullName -notcontains $_.FullName } |
