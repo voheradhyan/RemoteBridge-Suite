@@ -14,7 +14,7 @@ public sealed class ServerInstallerPlanTests
             xpsEnabled, setDefault);
 
     [Fact]
-    public void Install_plan_order_is_folders_feature_port_printer_service_eventlog_setting()
+    public void Install_plan_order_is_folders_feature_port_printer_old_service_service_eventlog_setting()
     {
         var steps = ServerInstallPlan.ForInstall(Options());
 
@@ -32,6 +32,7 @@ public sealed class ServerInstallerPlanTests
                 Assert.Equal(@"\\.\pipe\PrintBridge.Spool", printer.PortName);
                 Assert.False(printer.Shared); // ruling R15: sessions see local printers without sharing
             },
+            s => Assert.Equal("PrintBridge", Assert.IsType<ReplaceOldService>(s).ServiceName),
             s =>
             {
                 var service = Assert.IsType<InstallService>(s);
@@ -61,7 +62,63 @@ public sealed class ServerInstallerPlanTests
 
         Assert.DoesNotContain(steps, s => s is EnableXpsFeature);
         Assert.IsType<AddSpoolPort>(steps[3]);
-        Assert.Equal(9, steps.Count);
+        Assert.Equal(10, steps.Count);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Old_service_is_removed_only_after_the_feature_port_and_printer_are_in_place(bool xpsEnabled)
+    {
+        // A reinstall used to delete the working service first. Any failure in the steps that can
+        // fail for reasons outside PrintBridge (the XPS feature, the spooler, the driver) then left
+        // the server with no PrintBridge service at all, while scanning carried on working.
+        var steps = ServerInstallPlan.ForInstall(Options(xpsEnabled)).ToList();
+
+        int replace = steps.FindIndex(s => s is ReplaceOldService);
+        Assert.True(replace >= 0, "the plan must say where the old service is removed");
+        Assert.Single(steps.OfType<ReplaceOldService>());
+
+        foreach (Type before in new[] { typeof(EnsureProtectedDirectory), typeof(EnableXpsFeature), typeof(AddSpoolPort), typeof(AddPrinter) })
+            Assert.All(steps.Select((s, i) => (s, i)).Where(x => x.s.GetType() == before),
+                       x => Assert.True(x.i < replace, $"{before.Name} must come before the old service is removed"));
+
+        Assert.Equal(replace + 1, steps.FindIndex(s => s is InstallService));
+    }
+
+    private static readonly AddPrinter Wanted =
+        new("PrintBridge", "Microsoft XPS Document Writer v4", @"\\.\pipe\PrintBridge.Spool", Shared: false);
+
+    [Fact]
+    public void A_printer_that_is_already_right_is_kept_not_recreated()
+    {
+        // Seen on a real server: Remove-Printer returns while sessions still hold the printer, so it
+        // lingers "pending deletion" and the Add-Printer right after fails with "already exists".
+        Assert.Equal(PrinterAction.Keep,
+            ServerInstallPlan.PrinterActionFor(Wanted, new ExistingPrinter("Microsoft XPS Document Writer v4", @"\\.\pipe\PrintBridge.Spool", Shared: false)));
+    }
+
+    [Fact]
+    public void A_missing_printer_is_created()
+    {
+        Assert.Equal(PrinterAction.Create, ServerInstallPlan.PrinterActionFor(Wanted, existing: null));
+    }
+
+    [Theory]
+    [InlineData("Some Other Driver", @"\\.\pipe\PrintBridge.Spool", false)]
+    [InlineData("Microsoft XPS Document Writer v4", "LPT1:", false)]
+    [InlineData("Microsoft XPS Document Writer v4", @"\\.\pipe\PrintBridge.Spool", true)] // shared: ruling R15
+    public void A_half_matching_printer_is_replaced(string driver, string port, bool shared)
+    {
+        Assert.Equal(PrinterAction.Replace,
+            ServerInstallPlan.PrinterActionFor(Wanted, new ExistingPrinter(driver, port, shared)));
+    }
+
+    [Fact]
+    public void Printer_names_compare_without_case_as_Windows_does()
+    {
+        Assert.Equal(PrinterAction.Keep,
+            ServerInstallPlan.PrinterActionFor(Wanted, new ExistingPrinter("microsoft xps document writer v4", @"\\.\PIPE\PrintBridge.Spool", false)));
     }
 
     [Fact]

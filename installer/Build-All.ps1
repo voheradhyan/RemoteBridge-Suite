@@ -345,6 +345,9 @@ Copy-Item (Join-Path $scriptRoot 'PB-CHECK-SERVER.bat')    -Destination $serverO
 Copy-Item (Join-Path $scriptRoot 'Check-PrintServer.ps1')  -Destination $serverOut -Force
 Copy-Item (Join-Path $scriptRoot 'PB-COLLECT-LOGS.bat')    -Destination $serverOut -Force
 Copy-Item (Join-Path $scriptRoot 'Collect-PrintLogs.ps1')  -Destination $serverOut -Force
+# One-trip printing repair: runs RemoteBridge-Server.exe --install --print from its own folder.
+Copy-Item (Join-Path $scriptRoot 'REPAIR-PRINTING.bat')    -Destination $serverOut -Force
+Copy-Item (Join-Path $scriptRoot 'Repair-Printing.ps1')    -Destination $serverOut -Force
 
 Copy-Item (Join-Path $scriptRoot 'READ-ME-FIRST-SERVER.txt') `
     -Destination (Join-Path $serverOut 'READ-ME-FIRST.txt') -Force

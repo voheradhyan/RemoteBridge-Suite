@@ -30,6 +30,7 @@ internal static class SuiteInstaller
 
         DirectoryInfo? work = null;
         int result = 0;
+        var notices = new List<string>();
 
         try
         {
@@ -49,6 +50,14 @@ internal static class SuiteInstaller
                 int code = RunEngine(path, args);
                 Console.WriteLine(code == 0 ? "    done" : $"    failed (code {code})");
                 if (code != 0 && result == 0) result = code;
+                if (code != 0 && SuiteSetupPlan.FailureNotice(exe, uninstall) is string notice) notices.Add(notice);
+            }
+
+            // Last on screen, so a failure of one product is not hidden by the other one's success.
+            foreach (string notice in notices)
+            {
+                Console.Error.WriteLine();
+                Console.Error.WriteLine("!!! " + notice);
             }
         }
         catch (Exception ex)

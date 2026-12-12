@@ -99,6 +99,19 @@ jobs:
           path: ui-screenshots
           if-no-files-found: warn
 
+      # The installer scripts run on servers under Windows PowerShell 5.1, not PowerShell 7, so they
+      # are parsed by 5.1 itself here. A syntax error in the repair tool would cost a trip to the server.
+      - name: Parse every installer script with Windows PowerShell 5.1
+        shell: powershell
+        run: >
+          $bad = 0;
+          Get-ChildItem installer\*.ps1 | ForEach-Object {
+          $errors = $null;
+          [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errors);
+          foreach ($e in $errors) { $bad++; Write-Host "$($_.Name) line $($e.Extent.StartLineNumber) - $($e.Message)" } };
+          Write-Host "PowerShell $($PSVersionTable.PSVersion) found $bad parse error(s)";
+          exit $bad
+
       - name: Build the TWAIN constant checker
         # No --no-restore here, unlike every other managed step. ConstantCheck is deliberately
         # not a member of RemoteBridge.sln — it is a build gate, not a component, and nothing
@@ -201,3 +214,64 @@ jobs:
       - name: Check build\dist holds exactly the two suite executables and the client carries all four plugins
         shell: pwsh
         run: .\installer\Check-Dist.ps1
+
+      # The server printing repair kit: one folder holding the freshly built RemoteBridge-Server.exe
+      # and the repair tool that runs it. Downloaded from the run's Artifacts, copied to the server
+      # as it is, and started with REPAIR-PRINTING.bat. One command per step (see the note at the top).
+      - name: Make the repair kit folder
+        shell: pwsh
+        run: New-Item -ItemType Directory -Force -Path build\PrintBridge-Server-Repair
+
+      - name: Put RemoteBridge-Server.exe and the repair tool in it
+        shell: pwsh
+        run: Copy-Item -Path build\dist\RemoteBridge-Server.exe, installer\REPAIR-PRINTING.bat, installer\Repair-Printing.ps1 -Destination build\PrintBridge-Server-Repair -ErrorAction Stop
+
+      - name: Upload the repair kit
+        uses: actions/upload-artifact@v4
+        with:
+          name: PrintBridge-Server-Repair
+          path: build/PrintBridge-Server-Repair
+          if-no-files-found: error
+
+  # ------------------------------------------------------------------------------------------
+  # The repair kit, run for real. A hosted runner is a throw-away Windows Server VM with
+  # administrator rights, so REPAIR-PRINTING's script runs here exactly as on a customer server
+  # (without the questions). It has no Remote Desktop session, no PC and no printer, so this
+  # proves the install, the repair and the capture refusal, not a page coming out of a printer.
+  repair-on-server:
+    name: Run the printing repair on a Windows Server VM
+    needs: package
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the repair kit built above
+        uses: actions/download-artifact@v4
+        with:
+          name: PrintBridge-Server-Repair
+          path: kit
+
+      - name: "Clean server: the repair must PASS"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario fresh -Kit kit -Out repair-results
+
+      - name: "Field state (service deleted, spooler stopped): the repair must bring it back"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario broken -Kit kit -Out repair-results
+
+      - name: "Repair a server that already works: the printer must be kept, first attempt must succeed"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario again -Kit kit -Out repair-results
+
+      - name: "Print a page with nobody connected: the service must refuse it, not deliver it"
+        shell: pwsh
+        run: .\.github\scripts\Test-PrintRepair.ps1 -Scenario print -Kit kit -Out repair-results
+
+      - name: Upload the repair reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-on-server-results
+          path: repair-results
+          if-no-files-found: warn
+
